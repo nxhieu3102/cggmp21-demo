@@ -1,0 +1,19 @@
+{
+  "name": "cggmp21-websocket-server",
+  "version": "1.0.0",
+  "description": "WebSocket relay server for CGGMP21 demo",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js",
+    "dev": "node --watch main.js",
+    "start:lan": "node main.js 8080",
+    "start:lan:alt": "node main.js 8081"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "keywords": ["websocket", "cggmp21", "relay"],
+  "author": "",
+  "license": "MIT"
+} 

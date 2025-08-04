@@ -1,0 +1,16 @@
+{
+  "name": "cggmp21-browser-party",
+  "version": "1.0.0",
+  "description": "CGGMP21 Browser Party - WebSocket Demo Client",
+  "type": "module",
+  "scripts": {
+    "start": "node serve-lan.js 8001",
+    "start:alt": "node serve-lan.js 8002",
+    "serve": "python -m http.server 8001",
+    "serve:node": "npx http-server -p 8001 -c-1",
+    "dev": "node --watch serve-lan.js 8001"
+  },
+  "keywords": ["cggmp21", "threshold", "signatures", "browser", "wasm"],
+  "author": "",
+  "license": "MIT"
+}

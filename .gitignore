@@ -1,0 +1,12 @@
+# Node.js dependencies
+/node_modules/
+/node_modules
+
+# Generated files
+package-lock.json
+ws-server.cjs
+
+# IDE and OS specific files
+.DS_Store
+.vscode/
+.idea/
