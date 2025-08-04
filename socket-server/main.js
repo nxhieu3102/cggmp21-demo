@@ -132,6 +132,9 @@ wss.on('connection', (ws) => {
     }
 
     const { sid, from, to } = /** @type {Envelope} */ (envelope);
+    
+    // Enhanced debugging for incoming messages
+    log(`🔍 received message: ${envelope.type} from party ${from} to ${to || 'broadcast'} in session ${sid}`);
 
     // First message: treat as registration
     if (!attachedSid) {
@@ -139,7 +142,11 @@ wss.on('connection', (ws) => {
       partyIndex = from;
 
       const session = sessions.get(sid) || createSession(sid);
-      session.clients.set(partyIndex, { ws, partyIndex });
+      // Ensure partyIndex is stored as a number to prevent type mismatches
+      const normalizedPartyIndex = Number(partyIndex);
+      session.clients.set(normalizedPartyIndex, { ws, partyIndex: normalizedPartyIndex });
+      
+      log(`🔍 registered party ${normalizedPartyIndex} (type: ${typeof normalizedPartyIndex}) in session ${sid}`);
 
       // Replay protocol messages to catch up the new party
       replayProtocolMessages(session, partyIndex, ws);
@@ -266,23 +273,39 @@ function routeEnvelope(env) {
   // broadcast/unicast
   const deliver = (clientInfo) => {
     if (clientInfo.ws.readyState === clientInfo.ws.OPEN) {
-      clientInfo.ws.send(JSON.stringify(env));
+      try {
+        clientInfo.ws.send(JSON.stringify(env));
+        log(`🔍 successfully sent message to party ${clientInfo.partyIndex}`);
+      } catch (error) {
+        log(`❌ failed to send message to party ${clientInfo.partyIndex}: ${error.message}`);
+      }
+    } else {
+      log(`❌ cannot deliver to party ${clientInfo.partyIndex}: WebSocket not open (state: ${clientInfo.ws.readyState})`);
     }
   };
 
   if (env.to == null) {
     // broadcast to all (except sender who already has it)
+    const normalizedFrom = Number(env.from);
     session.clients.forEach((ci) => {
-      if (ci.partyIndex !== env.from) deliver(ci);
+      if (ci.partyIndex !== normalizedFrom) deliver(ci);
     });
-    log(`📡 broadcast ${env.phase}.R${env.round} from party ${env.from} (${env.type})`);
+    log(`📡 broadcast ${env.phase}.R${env.round} from party ${normalizedFrom} (${env.type})`);
   } else {
-    const ci = session.clients.get(env.to);
+    // Enhanced debugging for unicast messages
+    log(`🔍 routing unicast ${env.type} from party ${env.from} (type: ${typeof env.from}) to party ${env.to} (type: ${typeof env.to})`);
+    log(`🔍 available clients: [${Array.from(session.clients.keys()).join(', ')}]`);
+    
+    // Normalize recipient ID to ensure proper lookup
+    const normalizedTo = Number(env.to);
+    const ci = session.clients.get(normalizedTo);
     if (ci) {
+      log(`🔍 found recipient party ${normalizedTo}, delivering message`);
       deliver(ci);
-      log(`📤 unicast ${env.phase}.R${env.round} from party ${env.from} to party ${env.to} (${env.type})`);
+      log(`📤 unicast ${env.phase}.R${env.round} from party ${env.from} to party ${normalizedTo} (${env.type})`);
     } else {
-      log(`📭 queued ${env.phase}.R${env.round} for offline party ${env.to} (${env.type})`);
+      log(`❌ recipient party ${normalizedTo} not found in session ${env.sid}`);
+      log(`📭 queued ${env.phase}.R${env.round} for offline party ${normalizedTo} (${env.type})`);
     }
   }
 }
@@ -295,8 +318,9 @@ function routeEnvelope(env) {
 function updateProtocolState(session, env) {
   const { protocol } = session;
   
-  // Track active parties (for all message types)
-  protocol.activeParties.add(env.from);
+  // Track active parties (for all message types) - normalize party index
+  const normalizedFrom = Number(env.from);
+  protocol.activeParties.add(normalizedFrom);
   
   // Skip protocol state updates for control messages
   if (env.phase === 'idle' || env.phase === 'control' || env.type.startsWith('Control.')) {
@@ -343,7 +367,7 @@ function storeProtocolMessage(session, env) {
   
   // Store the message
   phaseStorage.get(env.round).push(env);
-  log(`💾 stored ${env.type} from party ${env.from} in ${env.phase}.R${env.round}`);
+  log(`💾 stored ${env.type} from party ${Number(env.from)} in ${env.phase}.R${env.round}`);
 }
 
 /**
@@ -396,8 +420,13 @@ function replayProtocolMessages(session, partyIndex, ws) {
  * @param {number} partyIndex
  */
 function shouldReplayMessage(env, partyIndex) {
+  // Normalize party indices for comparison
+  const normalizedFrom = Number(env.from);
+  const normalizedTo = env.to === null ? null : Number(env.to);
+  const normalizedPartyIndex = Number(partyIndex);
+  
   // Don't replay party's own messages back to them
-  if (env.from === partyIndex) {
+  if (normalizedFrom === normalizedPartyIndex) {
     return false;
   }
   
@@ -407,7 +436,7 @@ function shouldReplayMessage(env, partyIndex) {
   }
   
   // Replay unicast messages directed to this party
-  if (env.to === partyIndex) {
+  if (normalizedTo === normalizedPartyIndex) {
     return true;
   }
   
@@ -420,5 +449,7 @@ function shouldReplayMessage(env, partyIndex) {
  * @param {number} party
  */
 function shouldDeliver(env, party) {
-  return env.to === null || env.to === party;
+  const normalizedTo = env.to === null ? null : Number(env.to);
+  const normalizedParty = Number(party);
+  return env.to === null || normalizedTo === normalizedParty;
 }
